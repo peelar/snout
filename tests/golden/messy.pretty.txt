@@ -1,0 +1,51 @@
+✖ no-cycles  apps/player/src/modules/episodes/episode-format.ts:1  SN-a1e472
+  import cycle: episodes/episode-format.ts → episodes/episode-labels.ts → episodes/episode-format.ts
+  evidence: shortest cycle has 2 files; 2 files are mutually reachable
+
+✖ infer/new-element-edge  apps/player/src/modules/episodes/episode.ts:1  SN-016112
+  new dependency `module:player/episodes` → `module:player/playback` closes a cycle: module:player/episodes → module:player/playback → module:player/queue → module:player/episodes
+  why: Modules that depend on each other can no longer be understood, tested or moved separately.
+  fix: Move what `module:player/episodes` needs from `module:player/playback` (or the reverse) into a module both can import, or invert the dependency.
+
+✖ no-junk-drawers  apps/player/src/modules/episodes/helpers  SN-f5d035
+  folder name `helpers` says nothing about what it holds
+  why: Folders named after what files are collect unrelated code.
+  fix: Move each file next to the code that uses it, or name the folder after its domain.
+
+✖ errors-entrypoint  apps/player/src/modules/episodes/helpers/slug.ts:1  SN-662c32
+  imports `packages/errors/src/base-error.ts` past the entry of `packages/errors/**`
+  why: @acme/errors is used only through its public entry.
+  fix: Import from `@acme/errors`, and export what you need from its index.
+
+✖ infer/undeclared-dependency  apps/player/src/modules/episodes/helpers/slug.ts:2  SN-adb06f
+  imports `slugify`, which `apps/player/package.json` does not declare
+  evidence: `@acme/player` declares 3 dependencies; `slugify` is not among them
+  why: An undeclared dependency works only by accident (hoisting or workspace links) and breaks when installs change.
+  fix: Add `slugify` to `apps/player/package.json`, or import what you need from a declared dependency.
+
+✖ apps-independent  apps/player/src/modules/playback/episode-length.ts:1  SN-711e44
+  imports `apps/studio/src/uploads/validate.ts` (forbidden target `app`)
+  evidence: this is the only file outside `app:studio` that imports it
+  why: Apps deploy separately; sharing code goes through a package.
+  fix: Move the shared code into a package under packages/ and import it from there.
+
+✖ packages-never-import-apps  packages/audio/src/skip.ts:1  SN-926c7f
+  imports `apps/player/src/modules/playback/player.ts` (forbidden target `app`)
+  evidence: this is the only file outside `module:player/playback` that imports it
+  why: Dependencies point from apps to packages, never back.
+  fix: Pass what the package needs in as an argument, or move the code into the package.
+
+⚠ infer/duplicate-code  apps/player/src/modules/episodes/helpers/slug.ts:8  SN-10a981
+  `normalizeQuery` is a near copy of the one in `apps/player/src/modules/search/search.ts`
+  evidence: 100% of 4-token sequences match, ignoring names (64 and 64 tokens)
+  why: Agents often re-implement a helper that already exists instead of importing it.
+  fix: Import and reuse `normalizeQuery` from `apps/player/src/modules/search/search.ts:3`, or extract a shared version.
+
+⚠ infer/new-element-edge  apps/player/src/modules/search/search.ts:1  SN-71a20b
+  new dependency `module:player/search` → `module:player/analytics` (via `apps/player/src/modules/analytics/track.ts`)
+  evidence: 9 known element dependencies; this one is new
+  why: Two peers that did not depend on each other now do; peer coupling is how modules stop being separable.
+  fix: Check that the dependency is wanted. If not, depend on a shared element instead. If it is, allow it in an `imports` rule, or add `// snout-ignore infer/new-element-edge: <reason>` on the import.
+
+7 errors, 2 warnings · 18 files · N ms
+Diagram for a finding: snout explain <id>

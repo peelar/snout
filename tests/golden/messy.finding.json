@@ -1,0 +1,53 @@
+{
+  "id": "SN-711e44",
+  "rule": "apps-independent",
+  "kind": "imports",
+  "severity": "error",
+  "file": "apps/player/src/modules/playback/episode-length.ts",
+  "line": 1,
+  "col": 37,
+  "message": "imports `apps/studio/src/uploads/validate.ts` (forbidden target `app`)",
+  "why": "Apps deploy separately; sharing code goes through a package.",
+  "fix": "Move the shared code into a package under packages/ and import it from there.",
+  "evidence": "this is the only file outside `app:studio` that imports it",
+  "related": [
+    "apps/studio/src/uploads/validate.ts"
+  ],
+  "fingerprint": "711e44e184c1dd5c",
+  "graph": {
+    "nodes": [
+      {
+        "id": "nd762d7",
+        "label": "playback/episode-length.ts",
+        "bad": true
+      },
+      {
+        "id": "nf89788",
+        "label": "uploads/validate.ts"
+      }
+    ],
+    "edges": [
+      {
+        "from": "nd762d7",
+        "to": "nf89788",
+        "label": "✖ forbidden target `app`",
+        "bad": true,
+        "dashed": true
+      }
+    ],
+    "groups": [
+      {
+        "label": "module:player/playback",
+        "members": [
+          "nd762d7"
+        ]
+      },
+      {
+        "label": "app:studio",
+        "members": [
+          "nf89788"
+        ]
+      }
+    ]
+  }
+}
