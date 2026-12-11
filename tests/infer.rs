@@ -99,6 +99,120 @@ fn three_look_alikes_are_a_template_not_a_copy() {
     assert!(repo.findings(&[]).is_empty(), "{:?}", repo.findings(&[]));
 }
 
+#[test]
+fn a_copy_that_joins_an_accepted_pair_is_reported() {
+    let repo = Repo::new(
+        "infer-duplicate-third",
+        &[
+            ("package.json", r#"{ "name": "app" }"#),
+            ("src/a/one.ts", &helper("one", "tags", "out")),
+            ("src/a/use.ts", &user("./one", "one")),
+            ("src/b/two.ts", &helper("two", "terms", "result")),
+        ],
+    );
+    assert_eq!(
+        repo.findings(&[]),
+        ["infer/duplicate-code src/b/two.ts:1 warn"]
+    );
+    assert_eq!(repo.snout(&["sniff", "--update-baseline"]).code, 0);
+    assert!(repo.findings(&[]).is_empty());
+
+    // The third look-alike is a copy of the pair, not the start of a template.
+    repo.write("src/c/three.ts", &helper("three", "words", "kept"));
+    let v = repo.snout(&["sniff", "--format", "json"]).json();
+    assert_eq!(
+        support::lines(&v),
+        ["infer/duplicate-code src/c/three.ts:1 warn"]
+    );
+    assert_eq!(
+        v["findings"][0]["message"],
+        "`three` (named `one` there) is a near copy of the one in `src/a/one.ts`"
+    );
+    assert_eq!(
+        v["findings"][0]["evidence"],
+        "100% of 4-token sequences match, ignoring names (112 and 112 tokens); 3 look-alikes now, and this one is new"
+    );
+
+    // Accepted, the three are a template family: a fourth member is expected.
+    assert_eq!(repo.snout(&["sniff", "--update-baseline"]).code, 0);
+    repo.write("src/d/four.ts", &helper("four", "labels", "seen"));
+    assert!(repo.findings(&[]).is_empty(), "{:?}", repo.findings(&[]));
+}
+
+#[test]
+fn a_third_identical_twin_does_not_hide_behind_the_accepted_pair() {
+    let repo = Repo::new(
+        "infer-duplicate-twins",
+        &[
+            ("package.json", r#"{ "name": "app" }"#),
+            ("src/a/normalize.ts", &helper("normalize", "tags", "out")),
+            ("src/a/use.ts", &user("./normalize", "normalize")),
+            ("src/z/normalize.ts", &helper("normalize", "tags", "out")),
+        ],
+    );
+    assert_eq!(repo.snout(&["sniff", "--update-baseline"]).code, 0);
+    repo.write("src/m/normalize.ts", &helper("normalize", "tags", "out"));
+    assert_eq!(
+        repo.findings(&[]),
+        ["infer/duplicate-code src/m/normalize.ts:1 warn"]
+    );
+}
+
+#[test]
+fn copies_added_on_a_branch_are_judged_against_its_base() {
+    let repo = Repo::new(
+        "infer-duplicate-diff",
+        &[
+            ("package.json", r#"{ "name": "app" }"#),
+            (".gitignore", ".snout/cache.bin\n"),
+            ("src/a/one.ts", &helper("one", "tags", "out")),
+            ("src/a/use.ts", &user("./one", "one")),
+            // An existing template family.
+            ("src/hooks/a.ts", &handler("onA")),
+            ("src/hooks/b.ts", &handler("onB")),
+            ("src/hooks/c.ts", &handler("onC")),
+            (
+                "src/hooks/index.ts",
+                "import { onA } from \"./a\";\nimport { onB } from \"./b\";\nimport { onC } from \"./c\";\nexport const hooks = [onA, onB, onC];\n",
+            ),
+        ],
+    );
+    repo.commit_all("base");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    // Two copies of one existing function: both are copies.
+    repo.write("src/b/two.ts", &helper("two", "terms", "result"));
+    repo.write("src/c/three.ts", &helper("three", "words", "kept"));
+    // One more member of the family: expected.
+    repo.write("src/hooks/d.ts", &handler("onD"));
+    assert_eq!(
+        repo.findings(&["--diff", "main"]),
+        [
+            "infer/duplicate-code src/b/two.ts:1 warn",
+            "infer/duplicate-code src/c/three.ts:1 warn",
+        ]
+    );
+    // Without a base to compare with, three look-alikes stay a template.
+    assert!(repo.findings(&[]).is_empty());
+}
+
+#[test]
+fn three_new_look_alikes_on_a_branch_are_a_new_template() {
+    let repo = Repo::new(
+        "infer-duplicate-diff-template",
+        &[
+            ("package.json", r#"{ "name": "app" }"#),
+            (".gitignore", ".snout/cache.bin\n"),
+            ("src/main.ts", "export const main = 1;\n"),
+        ],
+    );
+    repo.commit_all("base");
+    repo.write("src/hooks/a.ts", &handler("onA"));
+    repo.write("src/hooks/b.ts", &handler("onB"));
+    repo.write("src/hooks/c.ts", &handler("onC"));
+    repo.write("src/hooks/index.ts", "import { onA } from \"./a\";\nimport { onB } from \"./b\";\nimport { onC } from \"./c\";\nexport const hooks = [onA, onB, onC];\n");
+    assert!(repo.findings(&["--diff", "main"]).is_empty());
+}
+
 /// A second body, unlike `helper`, also long enough to count when renamed.
 fn handler(name: &str) -> String {
     format!(

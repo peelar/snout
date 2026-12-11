@@ -54,7 +54,7 @@ Without any configuration, snout looks for conventions in the graph and reports 
 |---|---|---|
 | `infer/undeclared-dependency` | error | An import of a package the importing `package.json` does not declare. |
 | `infer/new-element-edge` | warn, or error when it closes a cycle | A new dependency between two peer element instances (module → module). It is an error when it closes a cycle, unless the same two-way shape already exists in the code (for example, feature routers that register in a central app router), in which case it stays a warning and names the existing pair. With `--diff` it is judged against the base revision, otherwise against the baseline. |
-| `infer/duplicate-code` | warn | A top-level function or class that is a near copy of one elsewhere in the same package, or of one a shared package exports, including copies with renamed variables. Families of three or more similar copies (one per webhook, one per provider) count as templates and are skipped, as is generated or minified code. |
+| `infer/duplicate-code` | warn | A top-level function or class that is a near copy of one elsewhere in the same package, or of one a shared package exports, including copies with renamed variables. Families of three or more similar copies (one per webhook, one per provider) count as templates and are skipped, as is generated or minified code. A copy that turns one function or a pair into such a family is reported: the pair is known from the baseline, a single function only from the base revision with `--diff`. |
 
 ## Rule kinds
 

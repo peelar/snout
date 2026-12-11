@@ -82,7 +82,7 @@ On [`examples/messy`](examples/messy), the ESLint setup in [`eslint.config.mjs`]
 
 - On a large private monorepo, replaying its last 100 merged commits flagged 13. We'd act on about 10. Three would have failed CI, all on real new loops.
 - Agents with snout's hooks addressed every finding in their replies, but in a small A/B test their final code was the same as without it.
-- Duplicate detection skips groups of three or more look-alikes, since one handler per webhook is a template rather than a copy. So a new copy that joins an existing pair is missed.
+- Duplicate detection skips groups of three or more look-alikes, since one handler per webhook is a template rather than a copy. A copy that joins an existing pair is still reported, because the baseline (or the base branch with `--diff`) shows the pair came first.
 
 ## Status
 

@@ -10,8 +10,8 @@ use crate::finding::{Finding, Subgraph};
 use crate::graph::{Graph, file_stem};
 use crate::rules::short;
 
-/// `edge_base`: element dependencies to compare against. In `--diff` mode this is the base
-/// revision's graph; otherwise the baseline.
+/// `edge_base`: the element dependencies and look-alikes to compare against. In `--diff` mode
+/// this is the base revision's graph; otherwise the baseline.
 pub fn run(cfg: &Config, g: &Graph, edge_base: Option<&Baseline>) -> Vec<Finding> {
     let mut out = Vec::new();
     let inf = &cfg.infer;
@@ -24,7 +24,11 @@ pub fn run(cfg: &Config, g: &Graph, edge_base: Option<&Baseline>) -> Vec<Finding
         out.extend(undeclared(g, inf.undeclared_dependency));
     }
     if inf.duplicate_code != Severity::Off {
-        out.extend(duplicate_exports(g, inf.duplicate_code));
+        out.extend(duplicate_exports(
+            g,
+            inf.duplicate_code,
+            edge_base.map(|b| &b.look_alikes),
+        ));
         out.extend(copies_of_shared_code(g, inf.duplicate_code));
     }
     out
@@ -439,11 +443,47 @@ fn copies_of_shared_code(g: &Graph, sev: Severity) -> Vec<Finding> {
     out
 }
 
-/// Near-duplicate top-level functions and classes inside one package (a re-implemented helper).
-fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
+type DeclId = (usize, usize);
+
+/// What identifies a declaration wherever its file moves: its name and a hash of its body.
+fn decl_key(d: &crate::scan::DeclFact) -> String {
+    format!("{}:{}", d.name, d.shingles.first().copied().unwrap_or(0))
+}
+
+/// Declarations by key, each with the files that held one.
+pub type Known = BTreeMap<String, Vec<String>>;
+
+/// Every declaration: what existed at the base revision.
+pub fn all_decls(g: &Graph) -> Known {
+    let mut out = Known::new();
+    for f in g.files.iter().filter(|f| !f.generated) {
+        for d in &f.decls {
+            out.entry(decl_key(d)).or_default().push(f.path.clone());
+        }
+    }
+    out
+}
+
+/// Declarations that have a look-alike: what the baseline remembers.
+pub fn look_alikes(g: &Graph) -> Known {
+    let members: BTreeSet<DeclId> = look_alike_pairs(g)
+        .into_iter()
+        .flat_map(|(a, b, _)| [a, b])
+        .collect();
+    let mut out = Known::new();
+    for (f, d) in members {
+        out.entry(decl_key(&g.files[f].decls[d]))
+            .or_default()
+            .push(g.path(f).to_string());
+    }
+    out
+}
+
+/// Pairs of near-duplicate top-level functions and classes inside one package, with their similarity.
+fn look_alike_pairs(g: &Graph) -> Vec<(DeclId, DeclId, f64)> {
     const K: usize = 12;
     // Candidate pairs: declarations sharing at least 3 of their K smallest shingles (bottom-k sketch).
-    let mut index: FxHashMap<(Option<usize>, u32), Vec<(usize, usize)>> = FxHashMap::default();
+    let mut index: FxHashMap<(Option<usize>, u32), Vec<DeclId>> = FxHashMap::default();
     for (fi, f) in g.files.iter().enumerate() {
         if f.generated {
             continue;
@@ -454,7 +494,7 @@ fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
             }
         }
     }
-    let mut shared: FxHashMap<((usize, usize), (usize, usize)), usize> = FxHashMap::default();
+    let mut shared: FxHashMap<(DeclId, DeclId), usize> = FxHashMap::default();
     for list in index.values() {
         if list.len() > 50 {
             continue; // boilerplate shingle
@@ -470,7 +510,6 @@ fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
             }
         }
     }
-    let mut out = Vec::new();
     let mut pairs: Vec<_> = shared
         .into_iter()
         .filter(|(_, n)| *n >= 3)
@@ -492,12 +531,13 @@ fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
         }
         passing.push(((fa, da), (fb, db), j.max(nj)));
     }
-    // Three or more mutual copies form a template family (one per webhook, one per provider), not a stray copy.
-    let mut parent: FxHashMap<(usize, usize), (usize, usize)> = FxHashMap::default();
-    fn find(
-        p: &mut FxHashMap<(usize, usize), (usize, usize)>,
-        x: (usize, usize),
-    ) -> (usize, usize) {
+    passing
+}
+
+/// Groups of mutual look-alikes: each member mapped to its group's members.
+fn families(passing: &[(DeclId, DeclId, f64)]) -> FxHashMap<DeclId, std::rc::Rc<Vec<DeclId>>> {
+    let mut parent: FxHashMap<DeclId, DeclId> = FxHashMap::default();
+    fn find(p: &FxHashMap<DeclId, DeclId>, x: DeclId) -> DeclId {
         let mut r = x;
         while let Some(&n) = p.get(&r) {
             if n == r {
@@ -507,30 +547,115 @@ fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
         }
         r
     }
-    for (a, b, _) in &passing {
-        let (ra, rb) = (find(&mut parent, *a), find(&mut parent, *b));
+    for (a, b, _) in passing {
+        let (ra, rb) = (find(&parent, *a), find(&parent, *b));
         parent.entry(ra).or_insert(ra);
         parent.entry(rb).or_insert(rb);
         if ra != rb {
             parent.insert(ra, rb);
         }
     }
-    let mut size: FxHashMap<(usize, usize), usize> = FxHashMap::default();
-    let members: FxHashSet<(usize, usize)> =
-        passing.iter().flat_map(|(a, b, _)| [*a, *b]).collect();
-    for m in &members {
-        *size.entry(find(&mut parent, *m)).or_default() += 1;
+    let mut groups: BTreeMap<DeclId, Vec<DeclId>> = BTreeMap::new();
+    let members: BTreeSet<DeclId> = passing.iter().flat_map(|(a, b, _)| [*a, *b]).collect();
+    for m in members {
+        groups.entry(find(&parent, m)).or_default().push(m);
     }
-    for ((fa, da), (fb, db), j) in passing {
-        if size.get(&find(&mut parent, (fa, da))).copied().unwrap_or(0) > 2 {
+    let mut out = FxHashMap::default();
+    for group in groups.into_values() {
+        let group = std::rc::Rc::new(group);
+        for m in group.iter() {
+            out.insert(*m, group.clone());
+        }
+    }
+    out
+}
+
+/// Near-duplicate top-level functions and classes inside one package (a re-implemented helper).
+///
+/// Three or more mutual copies are a template family (one per webhook, one per provider), not a
+/// stray copy, unless `known` shows the family just grew out of one or two declarations: then
+/// the members that were not there before are copies.
+fn duplicate_exports(g: &Graph, sev: Severity, known: Option<&Known>) -> Vec<Finding> {
+    let passing = look_alike_pairs(g);
+    let family_of = families(&passing);
+    let uses = |f: usize| g.importers(f, false).count();
+    // The likelier original first: the file more files import (a new file has none), then the earlier path.
+    let seniority = |m: &DeclId| (std::cmp::Reverse(uses(m.0)), g.path(m.0).to_string(), m.1);
+
+    // Members that joined a family which had one or two members before.
+    let mut joined: FxHashSet<DeclId> = FxHashSet::default();
+    let mut grown: FxHashSet<DeclId> = FxHashSet::default();
+    let mut seen_family: FxHashSet<*const Vec<DeclId>> = FxHashSet::default();
+    for family in family_of.values() {
+        if family.len() <= 2 || !seen_family.insert(std::rc::Rc::as_ptr(family)) {
             continue;
+        }
+        let Some(known) = known else {
+            continue;
+        };
+        // A member was there before if a declaration with its key was: the one in the same
+        // file if there is one, else (the file moved) the most senior.
+        let mut members: Vec<DeclId> = family.to_vec();
+        members.sort_by_key(|m| {
+            let was_here = known
+                .get(&decl_key(&g.files[m.0].decls[m.1]))
+                .is_some_and(|paths| paths.iter().any(|p| p == g.path(m.0)));
+            (!was_here, seniority(m))
+        });
+        let mut left: BTreeMap<String, usize> = BTreeMap::new();
+        let mut new_members = Vec::new();
+        for m in &members {
+            let key = decl_key(&g.files[m.0].decls[m.1]);
+            let quota = left
+                .entry(key.clone())
+                .or_insert_with(|| known.get(&key).map_or(0, |paths| paths.len()));
+            if *quota > 0 {
+                *quota -= 1;
+            } else {
+                new_members.push(*m);
+            }
+        }
+        let before = members.len() - new_members.len();
+        if (1..=2).contains(&before) {
+            grown.extend(members.iter().copied());
+            joined.extend(new_members);
+        }
+    }
+    // One finding per joiner: against the most senior look-alike that was already there.
+    let mut partner: FxHashMap<DeclId, DeclId> = FxHashMap::default();
+    for (a, b, _) in &passing {
+        for (me, other) in [(a, b), (b, a)] {
+            if !joined.contains(me) {
+                continue;
+            }
+            let rank = |m: &DeclId| (joined.contains(m), seniority(m));
+            if partner.get(me).is_none_or(|cur| rank(other) < rank(cur)) {
+                partner.insert(*me, *other);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for ((fa, da), (fb, db), j) in passing {
+        let (ia, ib) = ((fa, da), (fb, db));
+        let family_size = family_of.get(&ia).map_or(2, |f| f.len());
+        let a_joined = joined.contains(&ia) && partner.get(&ia) == Some(&ib);
+        let b_joined = joined.contains(&ib) && partner.get(&ib) == Some(&ia);
+        if family_size > 2 {
+            let both_were_there =
+                grown.contains(&ia) && !joined.contains(&ia) && !joined.contains(&ib);
+            if !(a_joined || b_joined || both_were_there) {
+                continue;
+            }
         }
         let (a, b) = (&g.files[fa].decls[da], &g.files[fb].decls[db]);
         let same_name = a.name == b.name;
-        // Report on the copy: the file fewer files import (a new file has none), then the later path.
-        let uses = |f: usize| g.importers(f, false).count();
-        let a_is_original =
-            (std::cmp::Reverse(uses(fa)), g.path(fa)) <= (std::cmp::Reverse(uses(fb)), g.path(fb));
+        // Report on the copy: the one that just joined, else the less senior of the two.
+        let a_is_original = if a_joined != b_joined {
+            b_joined
+        } else {
+            seniority(&ia) <= seniority(&ib)
+        };
         let (keep, dup) = if a_is_original {
             ((fa, a), (fb, b))
         } else {
@@ -547,6 +672,18 @@ fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
         } else {
             format!("`{}` (named `{}` there)", dup.1.name, keep.1.name)
         };
+        let mut evidence = format!(
+            "{:.0}% of 4-token sequences match, ignoring names ({} and {} tokens)",
+            j * 100.0,
+            dup.1.tokens,
+            keep.1.tokens
+        );
+        if a_joined || b_joined {
+            evidence.push_str(&format!(
+                "; {} look-alikes now, and this one is new",
+                family_size
+            ));
+        }
         out.push(
             Finding::new("infer/duplicate-code", "infer", sev, g.path(dup.0), dup.1.line, 1,
                 format!("{what} is a near copy of the one in `{}`", g.path(keep.0)), &[&dup.1.name, g.path(keep.0), &keep.1.name])
@@ -559,17 +696,19 @@ fn duplicate_exports(g: &Graph, sev: Severity) -> Vec<Finding> {
                 } else {
                     format!("`{}` in `{}:{}` is not exported: move it to a shared module and import it from both places.", keep.1.name, g.path(keep.0), keep.1.line)
                 })
-                .evidence(format!("{:.0}% of 4-token sequences match, ignoring names ({} and {} tokens)", j * 100.0, dup.1.tokens, keep.1.tokens))
+                .evidence(evidence)
                 .related(vec![g.path(keep.0).to_string()])
                 .graph(sg)
                 .stable_key(&{
                     // Same key whichever copy is reported, and whatever the files are called.
-                    let mut sides = [
-                        format!("{}:{}", dup.1.name, dup.1.shingles.first().copied().unwrap_or(0)),
-                        format!("{}:{}", keep.1.name, keep.1.shingles.first().copied().unwrap_or(0)),
-                    ];
+                    let mut sides = [decl_key(dup.1), decl_key(keep.1)];
                     sides.sort();
-                    ["infer/duplicate-code".to_string(), sides[0].clone(), sides[1].clone()]
+                    let mut key = vec!["infer/duplicate-code".to_string(), sides[0].clone(), sides[1].clone()];
+                    // A copy that joins identical twins must not hide behind their accepted finding.
+                    if a_joined || b_joined {
+                        key.push(format!("look-alike {family_size}"));
+                    }
+                    key
                 }.iter().map(|s| s.as_str()).collect::<Vec<_>>()),
         );
     }

@@ -261,7 +261,7 @@ fn stop_hook(v: &serde_json::Value, cwd: &std::path::Path, t0: Instant) -> Resul
     };
     let edge_base = revision::load_base(&p, "HEAD")
         .ok()
-        .map(|bp| baseline::edges_of(&bp.graph));
+        .map(|bp| baseline::of_revision(&bp.graph));
     let a = analyze_with(&p, true, None, edge_base)?;
     let mine: Vec<Finding> = a
         .findings
@@ -396,16 +396,15 @@ fn real_main() -> Result<()> {
                     bail!("no rule id starts with `{prefix}`");
                 }
             }
-            // In --diff mode, new element dependencies are judged against the base revision.
+            // In --diff mode, new element dependencies and new copies are judged against the
+            // base revision.
+            let wants_edges = !p.config.elements.is_empty()
+                && p.config.infer.new_element_edge != config::Severity::Off;
+            let wants_copies = p.config.infer.duplicate_code != config::Severity::Off;
             let edge_base = match &base {
-                Some(b)
-                    if !p.config.elements.is_empty()
-                        && p.config.infer.new_element_edge != config::Severity::Off =>
-                {
-                    revision::load_base(&p, b)
-                        .ok()
-                        .map(|bp| baseline::edges_of(&bp.graph))
-                }
+                Some(b) if wants_edges || wants_copies => revision::load_base(&p, b)
+                    .ok()
+                    .map(|bp| baseline::of_revision(&bp.graph)),
                 _ => None,
             };
             let mut a = analyze_with(&p, !no_baseline, rule.as_deref(), edge_base)?;

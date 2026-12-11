@@ -1,6 +1,6 @@
 //! Baseline of accepted findings and known element dependencies, plus git diff scoping.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -22,6 +22,10 @@ pub struct Baseline {
     /// Element instances that existed when the baseline was taken.
     #[serde(default)]
     pub instances: BTreeSet<String>,
+    /// Declarations that had a look-alike when the baseline was taken (`name:body hash` → their
+    /// files), so a copy that joins them later is told apart from a template family.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub look_alikes: BTreeMap<String, Vec<String>>,
 }
 
 pub fn write(root: &Path, b: &Baseline) -> Result<()> {
@@ -67,13 +71,14 @@ pub fn save(root: &Path, findings: &[Finding], g: &Graph) -> Result<Baseline> {
         instances: (0..g.files.len())
             .filter_map(|i| g.instance_label(i))
             .collect(),
+        look_alikes: crate::infer::look_alikes(g),
     };
     write(root, &b)?;
     Ok(b)
 }
 
-/// Baseline-shaped element edges of another revision, for judging new dependencies.
-pub fn edges_of(g: &Graph) -> Baseline {
+/// Another revision in the shape of a baseline, for judging new dependencies and new copies.
+pub fn of_revision(g: &Graph) -> Baseline {
     Baseline {
         version: 2,
         findings: Default::default(),
@@ -81,6 +86,7 @@ pub fn edges_of(g: &Graph) -> Baseline {
         instances: (0..g.files.len())
             .filter_map(|i| g.instance_label(i))
             .collect(),
+        look_alikes: crate::infer::all_decls(g),
     }
 }
 
