@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "findings": [],
+  "element_edges": [
+    "app:player -> module:player/analytics",
+    "app:player -> module:player/playback",
+    "app:player -> module:player/search",
+    "app:studio -> package:audio",
+    "app:studio -> package:errors",
+    "module:player/playback -> module:player/queue",
+    "module:player/playback -> package:audio",
+    "module:player/playback -> package:errors",
+    "module:player/queue -> module:player/episodes"
+  ],
+  "instances": [
+    "app:player",
+    "app:studio",
+    "module:player/analytics",
+    "module:player/episodes",
+    "module:player/playback",
+    "module:player/queue",
+    "module:player/search",
+    "package:audio",
+    "package:errors"
+  ]
+}

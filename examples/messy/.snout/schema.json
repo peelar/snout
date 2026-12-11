@@ -1,0 +1,570 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Config",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "include": {
+      "description": "Globs of files to analyze, relative to the config file. Default: every JS/TS file.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "exclude": {
+      "description": "Globs to skip, added to the built-in excludes (node_modules, dist, generated, .next).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "includeTests": {
+      "description": "Treat test files (`*.test.*`, `*.spec.*`, `__tests__/`) as part of the graph. Default: false.",
+      "type": "boolean"
+    },
+    "elements": {
+      "description": "Named architectural units. The first element whose path matches a file owns it.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Element"
+      },
+      "default": {}
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "default": []
+    },
+    "glossary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Glossary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "infer": {
+      "$ref": "#/$defs/Infer",
+      "default": {
+        "newElementEdge": "warn",
+        "duplicateCode": "warn",
+        "undeclaredDependency": "error"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Element": {
+      "anyOf": [
+        {
+          "description": "Shorthand: just the path pattern.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ElementDef"
+        }
+      ]
+    },
+    "ElementDef": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Path pattern. `*` matches one segment part, `**` any depth, `{name}` captures a segment.",
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limits": {
+          "description": "Per-file limits for files in this element (a \"profile\").",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "Limits": {
+      "type": "object",
+      "properties": {
+        "exportedComponents": {
+          "description": "Max React components exported from one file.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "components": {
+          "description": "Max React components defined in one file (exported or not).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "exports": {
+          "description": "Max exports of any kind (types excluded) from one file.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "lines": {
+          "description": "Max lines per file.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "fileNameMatchesExport": {
+          "description": "The file name (without extension) must equal its main export, e.g. `Button.tsx` exports `Button`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filesPerFolder": {
+          "description": "Max source files directly inside one folder of this element.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Rule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable identifier shown in diagnostics and used in suppressions.",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "default": "error"
+        },
+        "why": {
+          "description": "Why the rule exists. Shown with every finding.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fix": {
+          "description": "What to do instead. Shown with every finding.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided": {
+          "description": "Where the rule was decided (ADR, grilling session, PR).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tests": {
+          "description": "Examples checked whenever the config loads (imports, layers and entrypoint rules): `ok: true` must pass, `ok: false` must be flagged.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleTest"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "oneOf": [
+        {
+          "description": "Restrict what files in `from` may import.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "imports"
+            },
+            "from": {
+              "description": "Selector of importing files: element name, `element:{cap}`, or path glob.",
+              "type": "string"
+            },
+            "allow": {
+              "description": "If set, only these targets are allowed (internal files). `{cap}` refers to the importer's capture.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "forbid": {
+              "description": "Targets that are never allowed. `npm:<glob>` matches external packages.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "includeTypeImports": {
+              "description": "Also check `import type`. Default: false.",
+              "type": "boolean"
+            },
+            "except": {
+              "description": "Importers matching these selectors are exempt from the rule.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "from"
+          ]
+        },
+        {
+          "description": "Ordered layers: a layer may import itself and layers after it, never layers before it.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "layers"
+            },
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "order"
+          ]
+        },
+        {
+          "description": "No import cycles among files matching `in` (default: all).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "cycles"
+            },
+            "in": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "level": {
+              "description": "`file` (default) or `element`.",
+              "$ref": "#/$defs/CycleLevel",
+              "default": "file"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Files outside an element instance may only import its entry files.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "entrypoint"
+            },
+            "element": {
+              "type": "string"
+            },
+            "entry": {
+              "description": "Entry files relative to the instance root. Default: `index.ts`, `index.tsx`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "element"
+          ]
+        },
+        {
+          "description": "Files that match `match` must live in `mustBeIn`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "placement"
+            },
+            "match": {
+              "$ref": "#/$defs/Matcher"
+            },
+            "mustBeIn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "match",
+            "mustBeIn"
+          ]
+        },
+        {
+          "description": "Folder hygiene inside `in`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "folders"
+            },
+            "in": {
+              "type": "string"
+            },
+            "maxFiles": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            },
+            "bannedNames": {
+              "description": "Folder names that are not allowed, e.g. `utils`, `helpers`, `misc`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "in"
+          ]
+        }
+      ]
+    },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "error",
+        "warn",
+        "off"
+      ]
+    },
+    "CycleLevel": {
+      "type": "string",
+      "enum": [
+        "file",
+        "element"
+      ]
+    },
+    "Matcher": {
+      "type": "object",
+      "properties": {
+        "extends": {
+          "description": "Class extends a class with this name (glob).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "calls": {
+          "description": "File calls a function with this name (glob), e.g. `defineWorker`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exports": {
+          "description": "File exports a name matching this glob, e.g. `*Worker`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "imports": {
+          "description": "File imports a module matching this glob, e.g. `npm:bullmq`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fileName": {
+          "description": "File name glob (no folders), e.g. `*-billing.*`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "in": {
+          "description": "Limit matching to files under this glob.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "RuleTest": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "File path of the example, relative to the config.",
+          "type": "string"
+        },
+        "imports": {
+          "description": "Import target (path or `npm:pkg`) for import-style rules.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ok": {
+          "description": "`true` = must pass, `false` = must be flagged.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "ok"
+      ]
+    },
+    "Glossary": {
+      "type": "object",
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "default": "error"
+        },
+        "terms": {
+          "description": "Canonical term -> definition and forbidden synonyms.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Term"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "terms"
+      ]
+    },
+    "Term": {
+      "type": "object",
+      "properties": {
+        "means": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "avoid": {
+          "description": "Synonyms to flag in identifiers and file names.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "in": {
+          "description": "Only check files under these globs (a bounded context). Default: everywhere.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "except": {
+          "description": "Paths and identifiers where the synonyms are fine.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TermExcept"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "avoid"
+      ]
+    },
+    "TermExcept": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "identifiers": {
+          "description": "Identifier globs, e.g. `*Email*` for an external API's field names.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Infer": {
+      "type": "object",
+      "properties": {
+        "newElementEdge": {
+          "description": "New dependencies between peer element instances: a warning, or an error when it closes a cycle.",
+          "$ref": "#/$defs/Severity",
+          "default": "warn"
+        },
+        "duplicateCode": {
+          "description": "Flag near-copies of a top-level function or class elsewhere in the same package.",
+          "$ref": "#/$defs/Severity",
+          "default": "warn"
+        },
+        "undeclaredDependency": {
+          "description": "Flag imports of packages the importing package.json does not declare (phantom dependencies).",
+          "$ref": "#/$defs/Severity",
+          "default": "error"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

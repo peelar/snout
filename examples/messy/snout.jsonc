@@ -1,0 +1,50 @@
+{
+  "$schema": "./.snout/schema.json",
+  "elements": {
+    // `{name}` captures a path segment. The first pattern that matches owns the file,
+    // and a module file still counts as part of its app.
+    "module": "apps/{app}/src/modules/{module}/**",
+    "app": "apps/{app}/**",
+    "package": "packages/{package}/**"
+  },
+  "rules": [
+    {
+      "id": "apps-independent",
+      "kind": "imports",
+      "from": "app",
+      "forbid": ["app"],
+      "why": "Apps deploy separately; sharing code goes through a package.",
+      "fix": "Move the shared code into a package under packages/ and import it from there.",
+      "tests": [
+        { "file": "apps/studio/src/a.ts", "imports": "apps/player/src/b.ts", "ok": false },
+        { "file": "apps/studio/src/a.ts", "imports": "apps/studio/src/b.ts", "ok": true }
+      ]
+    },
+    {
+      "id": "packages-never-import-apps",
+      "kind": "imports",
+      "from": "package",
+      "forbid": ["app"],
+      "includeTypeImports": true,
+      "why": "Dependencies point from apps to packages, never back.",
+      "fix": "Pass what the package needs in as an argument, or move the code into the package."
+    },
+    {
+      "id": "errors-entrypoint",
+      "kind": "entrypoint",
+      "element": "packages/errors/**",
+      "entry": ["src/index.ts"],
+      "why": "@acme/errors is used only through its public entry.",
+      "fix": "Import from `@acme/errors`, and export what you need from its index."
+    },
+    { "id": "no-cycles", "kind": "cycles" },
+    {
+      "id": "no-junk-drawers",
+      "kind": "folders",
+      "in": "**",
+      "bannedNames": ["utils", "helpers", "misc", "common"],
+      "why": "Folders named after what files are collect unrelated code.",
+      "fix": "Move each file next to the code that uses it, or name the folder after its domain."
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+[package]
+name = "snout"
+version = "0.1.0"
+edition = "2024"
+description = "Sniffs out architecture smells in TypeScript and JavaScript: the problems that live between files"
+license = "MIT"
+readme = "README.md"
+keywords = ["linter", "architecture", "typescript", "javascript", "oxc"]
+categories = ["development-tools", "command-line-utilities"]
+repository = "https://github.com/peelar/snout"
+exclude = ["tests", "examples", "docs", ".github"]
+
+[dependencies]
+anyhow = "1.0.105"
+bincode = "1"
+clap = { version = "4.6.10", features = ["derive"] }
+globset = "0.4.22"
+ignore = "0.4.35"
+indexmap = { version = "2.14.2", features = ["serde"] }
+jsonc-parser = { version = "0.34.2", features = ["serde"] }
+oxc_allocator = "0.162.0"
+oxc_ast = "0.162.0"
+oxc_ast_visit = "0.162.0"
+oxc_parser = "0.162.0"
+oxc_resolver = "11.25.0"
+oxc_span = "0.162.0"
+oxc_syntax = "0.162.0"
+petgraph = "0.8.3"
+rayon = "1.12.0"
+regex = "1.13.2"
+rustc-hash = "2.1.4"
+schemars = { version = "1.2.3", features = ["indexmap2"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+
+[lints.clippy]
+type_complexity = "allow"
+too_many_arguments = "allow"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

@@ -1,0 +1,13 @@
+# Fails the pull request check when the branch adds architecture errors.
+name: snout
+on: pull_request
+jobs:
+  snout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: curl -fsSL https://github.com/peelar/snout/releases/latest/download/snout-installer.sh | sh
+      - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: snout sniff --diff origin/${{ github.base_ref }}

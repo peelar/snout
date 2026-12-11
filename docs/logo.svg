@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="snout logo: a dog's nose">
+  <circle cx="128" cy="128" r="124" fill="#F2B45A"/>
+  <!-- sniff lines -->
+  <g fill="none" stroke="#7A4A1E" stroke-width="7" stroke-linecap="round" opacity="0.55">
+    <path d="M25 100 q-14 22 0 44"/>
+    <path d="M231 100 q14 22 0 44"/>
+  </g>
+  <g transform="translate(128 122) scale(1.22) translate(-128 -125)">
+  <!-- nose -->
+  <path d="M128 72
+           C 178 70 204 86 202 112
+           C 200 138 172 150 150 160
+           C 140 165 134 170 128 180
+           C 122 170 116 165 106 160
+           C 84 150 56 138 54 112
+           C 52 86 78 70 128 72 Z"
+        fill="#6B4630"/>
+  <!-- nostrils -->
+  <path d="M110 114 C 112 104 100 100 92 106 C 84 112 80 128 70 140 C 86 137 97 131 104 127 C 110 124 109 119 110 114 Z" fill="#0D0705"/>
+  <path d="M 146 114 C 144 104 156 100 164 106 C 172 112 176 128 186 140 C 170 137 159 131 152 127 C 146 124 147 119 146 114 Z" fill="#0D0705"/>
+  <!-- philtrum -->
+  <path d="M128 128 L128 176" stroke="#0D0705" stroke-width="4" stroke-linecap="round"/>
+  <!-- shine -->
+  <ellipse cx="102" cy="88" rx="20" ry="9" fill="#FFFFFF" opacity="0.35" transform="rotate(-12 102 88)"/>
+  <ellipse cx="150" cy="84" rx="7" ry="4" fill="#FFFFFF" opacity="0.25"/>
+  </g>
+</svg>

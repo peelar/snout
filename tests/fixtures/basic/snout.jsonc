@@ -1,0 +1,46 @@
+{
+  "elements": {
+    "worker": "src/workers/{name}/**",
+    "router": "src/routers/**",
+    "shared": "src/shared/**",
+    "ui-primitive": {
+      "path": "src/ui/{name}/**",
+      "limits": { "exportedComponents": 1, "components": 2, "fileNameMatchesExport": true }
+    },
+    "composition": {
+      "path": "src/features/**/containers/**",
+      "limits": { "exportedComponents": 10 }
+    }
+  },
+  "rules": [
+    {
+      "id": "workers-isolated",
+      "kind": "imports",
+      "from": "worker",
+      "allow": ["shared", "npm:*"],
+      "forbid": ["npm:lodash"],
+      "why": "Workers deploy independently.",
+      "fix": "Move shared code to src/shared.",
+      "tests": [
+        { "file": "src/workers/email/a.ts", "imports": "src/shared/log.ts", "ok": true },
+        { "file": "src/workers/email/a.ts", "imports": "src/workers/billing/x.ts", "ok": false },
+        { "file": "src/workers/email/a.ts", "imports": "npm:lodash", "ok": false },
+        { "file": "src/workers/email/a.ts", "imports": "src/workers/email/b.ts", "ok": true }
+      ]
+    },
+    { "id": "no-cycles", "kind": "cycles" },
+    { "id": "layers", "kind": "layers", "order": ["router", "worker", "shared"] },
+    {
+      "id": "workers-live-in-workers",
+      "kind": "placement",
+      "match": { "extends": "BaseWorker" },
+      "mustBeIn": ["worker"]
+    },
+    { "id": "folders", "kind": "folders", "in": "src/**", "bannedNames": ["utils", "helpers", "misc"] }
+  ],
+  "glossary": {
+    "terms": {
+      "worker": { "means": "A process consuming one queue.", "avoid": ["job", "task"], "except": { "paths": ["src/shared/**"] } }
+    }
+  }
+}
