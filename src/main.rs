@@ -5,6 +5,7 @@ mod elements;
 mod explain;
 mod finding;
 mod graph;
+mod hook;
 mod infer;
 mod init;
 mod install;
@@ -239,93 +240,6 @@ pub fn analyze_with(
     })
 }
 
-/// End of an agent turn: report every new finding (errors and warnings) in files the turn changed,
-/// so warnings get an answer too. Claude Code continues the turn when this exits 2.
-fn stop_hook(v: &serde_json::Value, cwd: &std::path::Path, t0: Instant) -> Result<()> {
-    // Already continuing because of this hook: let the agent finish.
-    if v.pointer("/stop_hook_active").and_then(|b| b.as_bool()) == Some(true) {
-        return Ok(());
-    }
-    let dir = v
-        .pointer("/cwd")
-        .and_then(|c| c.as_str())
-        .map(PathBuf::from)
-        .unwrap_or(cwd.to_path_buf());
-    let Some(cfg) = config::find_config(&dir) else {
-        return Ok(());
-    };
-    let p = Project::load(&dir, Some(&cfg))?;
-    let changed = match baseline::changed_files(&p.root, "HEAD") {
-        Ok(c) if !c.is_empty() => c,
-        _ => return Ok(()),
-    };
-    let edge_base = revision::load_base(&p, "HEAD")
-        .ok()
-        .map(|bp| baseline::of_revision(&bp.graph));
-    let a = analyze_with(&p, true, None, edge_base)?;
-    let mine: Vec<Finding> = a
-        .findings
-        .into_iter()
-        .filter(|f| baseline::touches(f, &changed))
-        .collect();
-    if mine.is_empty() {
-        return Ok(());
-    }
-    let sum = report::Summary {
-        files: p.graph.files.len(),
-        baselined: 0,
-        suppressed: 0,
-        filtered_out: 0,
-        ms: t0.elapsed().as_millis(),
-        repo_prefix: String::new(),
-    };
-    eprint!(
-        "snout: before you finish, fix these or say why each is fine (errors must be fixed or carry an `snout-ignore <rule>: <reason>`):\n\n{}",
-        report::render(&mine, report::Format::Agent, &sum, Some(15))
-    );
-    std::process::exit(2);
-}
-
-/// After a shell command: report errors in files changed since HEAD. Agents edit files
-/// through the shell too (sed, scripts), and the edit hook never sees those.
-fn shell_hook(v: &serde_json::Value, cwd: &std::path::Path, t0: Instant) -> Result<()> {
-    let dir = v
-        .pointer("/cwd")
-        .and_then(|c| c.as_str())
-        .map(PathBuf::from)
-        .unwrap_or(cwd.to_path_buf());
-    let Some(cfg) = config::find_config(&dir) else {
-        return Ok(());
-    };
-    let p = Project::load(&dir, Some(&cfg))?;
-    let changed = match baseline::changed_files(&p.root, "HEAD") {
-        Ok(c) if !c.is_empty() => c,
-        _ => return Ok(()),
-    };
-    let a = analyze(&p, true, None)?;
-    let mine: Vec<Finding> = a
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == config::Severity::Error && baseline::touches(f, &changed))
-        .collect();
-    if mine.is_empty() {
-        return Ok(());
-    }
-    let sum = report::Summary {
-        files: p.graph.files.len(),
-        baselined: 0,
-        suppressed: 0,
-        filtered_out: 0,
-        ms: t0.elapsed().as_millis(),
-        repo_prefix: String::new(),
-    };
-    eprint!(
-        "snout found architecture issues in your uncommitted changes:\n\n{}",
-        report::render(&mine, report::Format::Agent, &sum, Some(10))
-    );
-    std::process::exit(2);
-}
-
 fn main() {
     if let Err(e) = real_main() {
         eprintln!("snout: {e:#}");
@@ -539,70 +453,7 @@ fn real_main() -> Result<()> {
                 }
             }
         }
-        Cmd::Hook { agent } => {
-            if agent != "claude" && agent != "claude-stop" {
-                bail!("unknown hook `{agent}` (supported: claude, claude-stop)");
-            }
-            let mut input = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
-            let v: serde_json::Value = serde_json::from_str(&input).unwrap_or_default();
-            if agent == "claude-stop" {
-                return stop_hook(&v, &cwd, t0);
-            }
-            let Some(file) = v.pointer("/tool_input/file_path").and_then(|f| f.as_str()) else {
-                // A shell command may have edited files too: check errors in uncommitted changes.
-                return shell_hook(&v, &cwd, t0);
-            };
-            let base_dir = v
-                .pointer("/cwd")
-                .and_then(|c| c.as_str())
-                .map(PathBuf::from)
-                .unwrap_or(cwd.clone());
-            let file_buf = if std::path::Path::new(file).is_absolute() {
-                PathBuf::from(file)
-            } else {
-                base_dir.join(file)
-            };
-            let file = file_buf.to_str().unwrap_or(file);
-            let start = std::path::Path::new(file)
-                .parent()
-                .map(|p| p.to_path_buf())
-                .unwrap_or(cwd.clone());
-            let Some(cfg) = config::find_config(&start) else {
-                return Ok(());
-            };
-            let p = Project::load(&cwd, Some(&cfg))?;
-            let canon = std::fs::canonicalize(file).unwrap_or_else(|_| PathBuf::from(file));
-            let root = std::fs::canonicalize(&p.root)?;
-            let Ok(rel) = canon.strip_prefix(&root) else {
-                return Ok(());
-            };
-            let rel = scan::to_slash(rel);
-            let a = analyze(&p, true, None)?;
-            let only: std::collections::BTreeSet<String> = [rel.clone()].into();
-            let mine: Vec<Finding> = a
-                .findings
-                .into_iter()
-                .filter(|f| baseline::touches(f, &only))
-                .collect();
-            // Warnings stay out of the edit loop; errors interrupt it.
-            if !mine.iter().any(|f| f.severity == config::Severity::Error) {
-                return Ok(());
-            }
-            let sum = report::Summary {
-                files: p.graph.files.len(),
-                baselined: 0,
-                suppressed: 0,
-                filtered_out: 0,
-                ms: t0.elapsed().as_millis(),
-                repo_prefix: String::new(),
-            };
-            eprint!(
-                "snout found architecture issues in {rel}:\n\n{}",
-                report::render(&mine, report::Format::Agent, &sum, Some(10))
-            );
-            std::process::exit(2);
-        }
+        Cmd::Hook { agent } => hook::run(&agent, &cwd, t0)?,
         Cmd::Explain { target, format } => {
             let p = Project::load(&cwd, cli.config.as_deref())?;
             let a = analyze(&p, false, None)?;
