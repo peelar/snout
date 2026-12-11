@@ -86,4 +86,4 @@ On [`examples/messy`](examples/messy), the ESLint setup in [`eslint.config.mjs`]
 
 ## Status
 
-TypeScript and JavaScript, single packages and monorepos, tsconfig path aliases. Not yet: Vue and Svelte files, editor integration. MIT licensed.
+TypeScript and JavaScript, the `<script>` blocks of Vue and Svelte files, single packages and monorepos, tsconfig path aliases. Not yet: editor integration. MIT licensed.

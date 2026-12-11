@@ -14,6 +14,7 @@ mod report;
 mod revision;
 mod rules;
 mod scan;
+mod sfc;
 
 use std::path::PathBuf;
 use std::time::Instant;

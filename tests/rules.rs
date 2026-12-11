@@ -412,3 +412,52 @@ fn imports_resolve_through_aliases_workspaces_and_commonjs() {
         ]
     );
 }
+
+#[test]
+fn vue_and_svelte_files_are_part_of_the_graph() {
+    let repo = Repo::new(
+        "rules-sfc",
+        &[
+            (
+                "package.json",
+                r#"{ "name": "app", "dependencies": { "vue": "3" } }"#,
+            ),
+            (
+                "snout.jsonc",
+                r#"{ "elements": { "feature": "src/features/{name}/**", "ui": "src/ui/**" },
+                     "infer": { "newElementEdge": "off" },
+                     "rules": [
+                       { "id": "features-apart", "kind": "imports", "from": "feature", "allow": ["ui", "npm:*"] },
+                       { "id": "ui-below", "kind": "imports", "from": "ui", "forbid": ["feature"] },
+                       { "id": "no-cycles", "kind": "cycles" }
+                     ] }"#,
+            ),
+            (
+                "src/ui/Button.vue",
+                "<template>\n  <button><slot /></button>\n</template>\n\n<script setup lang=\"ts\">\nimport { ref } from \"vue\";\nimport { total } from \"../features/cart/total\";\nconst count = ref<number>(total);\n</script>\n",
+            ),
+            ("src/features/cart/total.ts", "export const total = 1;\n"),
+            (
+                "src/features/cart/Cart.vue",
+                "<script lang=\"ts\">\nexport default { name: \"Cart\" };\n</script>\n\n<script setup lang=\"ts\">\nimport Button from \"../../ui/Button.vue\";\nimport Badge from \"../wishlist/Badge.svelte\";\nimport dayjs from \"dayjs\";\n</script>\n\n<template>\n  <Button /><Badge />\n</template>\n",
+            ),
+            (
+                "src/features/wishlist/Badge.svelte",
+                "<script context=\"module\">\n  export const size = 1;\n</script>\n\n<script>\n  import Other from \"./Other.svelte\";\n  export let label = \"\";\n  $: shown = label.trim();\n</script>\n\n<span>{shown}</span>\n<Other />\n",
+            ),
+            (
+                "src/features/wishlist/Other.svelte",
+                "<script lang=\"ts\">\n  import Badge from \"./Badge.svelte\";\n  let n: number = 1;\n</script>\n\n<Badge label={String(n)} />\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        repo.findings(&[]),
+        [
+            "features-apart src/features/cart/Cart.vue:7 error",
+            "infer/undeclared-dependency src/features/cart/Cart.vue:8 error",
+            "no-cycles src/features/wishlist/Badge.svelte:6 error",
+            "ui-below src/ui/Button.vue:7 error",
+        ]
+    );
+}

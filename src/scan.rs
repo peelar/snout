@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 
-pub const SOURCE_EXTS: &[&str] = &["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+pub const SOURCE_EXTS: &[&str] = &[
+    "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte",
+];
 
 pub const BUILTIN_EXCLUDES: &[&str] = &[
     "**/node_modules/**",
@@ -468,15 +470,26 @@ pub fn parse_all(root: &Path, files: &[String]) -> Vec<FileFacts> {
         .collect()
 }
 
-pub fn parse_source(rel: &str, text: &str) -> FileFacts {
+pub fn parse_source(rel: &str, file_text: &str) -> FileFacts {
     let allocator = Allocator::default();
-    let source_type = SourceType::from_path(rel).unwrap_or_else(|_| SourceType::tsx());
+    let is_sfc = crate::sfc::is_sfc(rel);
+    let script;
+    let (text, source_type) = if is_sfc {
+        let (code, source_type) = crate::sfc::script(file_text);
+        script = code;
+        (script.as_str(), source_type)
+    } else {
+        (
+            file_text,
+            SourceType::from_path(rel).unwrap_or_else(|_| SourceType::tsx()),
+        )
+    };
     let ret = Parser::new(&allocator, text, source_type).parse();
     let lines = LineIndex::new(text);
 
     let mut facts = FileFacts {
         path: rel.to_string(),
-        lines: text.lines().count(),
+        lines: file_text.lines().count(),
         imports: vec![],
         exports: vec![],
         classes: vec![],
@@ -486,7 +499,7 @@ pub fn parse_source(rel: &str, text: &str) -> FileFacts {
         decls: vec![],
         suppressions: parse_suppressions(text),
         parse_error: ret.fatal_error,
-        generated: looks_generated(text),
+        generated: looks_generated(file_text),
     };
 
     let mr = &ret.module_record;
@@ -580,6 +593,16 @@ pub fn parse_source(rel: &str, text: &str) -> FileFacts {
             line,
             is_type: e.is_type,
             is_reexport: e.module_request.is_some(),
+        });
+    }
+
+    // A Vue or Svelte file is a component: its default export, whatever the script declares.
+    if is_sfc && !facts.exports.iter().any(|e| e.name == "default") {
+        facts.exports.push(ExportFact {
+            name: "default".into(),
+            line: 1,
+            is_type: false,
+            is_reexport: false,
         });
     }
 
