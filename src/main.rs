@@ -242,6 +242,126 @@ pub fn analyze_with(
     })
 }
 
+/// Which findings a command looks at: the same choices for `sniff` and `fix`.
+pub struct Scope {
+    /// Only findings in these files or folders.
+    pub paths: Vec<PathBuf>,
+    /// Only findings in files changed against this base; empty means the main branch.
+    pub diff: Option<String>,
+    /// Only rules whose id starts with this prefix.
+    pub rule: Option<String>,
+    pub no_baseline: bool,
+}
+
+pub struct Scoped {
+    pub p: Project,
+    pub a: Analysis,
+    /// Findings left out because they are outside the paths or the diff.
+    pub outside: usize,
+}
+
+/// Load the project and keep the findings inside `scope`.
+pub fn scoped(
+    cwd: &std::path::Path,
+    config: Option<&std::path::Path>,
+    scope: &Scope,
+) -> Result<Scoped> {
+    let base = match &scope.diff {
+        Some(b) if b.is_empty() => Some(baseline::default_base(cwd)?),
+        Some(b) => Some(b.clone()),
+        None => None,
+    };
+    // Ask git for the changed files while the project loads.
+    let changed_job = base.clone().map(|b| {
+        let dir = cwd.to_path_buf();
+        std::thread::spawn(move || {
+            baseline::verify_ref(&dir, &b)?;
+            baseline::changed_files(&dir, &b)
+        })
+    });
+    let p = Project::load(cwd, config)?;
+    if let Some(prefix) = &scope.rule {
+        let known = p
+            .config
+            .rules
+            .iter()
+            .any(|r| r.id.starts_with(prefix.as_str()))
+            || ["infer/", "glossary", "snout/"]
+                .iter()
+                .any(|k| k.starts_with(prefix.as_str()) || prefix.starts_with(k))
+            || prefix.contains(".limits");
+        if !known {
+            bail!("no rule id starts with `{prefix}`");
+        }
+    }
+    // In --diff mode, new element dependencies and new copies are judged against the
+    // base revision.
+    let wants_edges =
+        !p.config.elements.is_empty() && p.config.infer.new_element_edge != config::Severity::Off;
+    let wants_copies = p.config.infer.duplicate_code != config::Severity::Off;
+    let edge_base = match &base {
+        Some(b) if wants_edges || wants_copies => revision::load_base(&p, b)
+            .ok()
+            .map(|bp| baseline::of_revision(&bp.graph)),
+        _ => None,
+    };
+    let mut a = analyze_with(&p, !scope.no_baseline, scope.rule.as_deref(), edge_base)?;
+    // -C into a subfolder of the project: report only findings under it.
+    let mut outside = 0;
+    if let Ok(sub) = cwd.strip_prefix(std::fs::canonicalize(&p.root)?) {
+        let sub = scan::to_slash(sub);
+        if !sub.is_empty() {
+            let before = a.findings.len();
+            a.findings
+                .retain(|f| f.file == sub || f.file.starts_with(&format!("{sub}/")));
+            outside += before - a.findings.len();
+        }
+    }
+    if let Some(job) = changed_job {
+        let changed = job
+            .join()
+            .map_err(|_| anyhow::anyhow!("git thread panicked"))??;
+        // git reports paths relative to where it ran; make them relative to the project root.
+        let rel = cwd
+            .strip_prefix(std::fs::canonicalize(&p.root)?)
+            .map(scan::to_slash)
+            .unwrap_or_default();
+        let changed: std::collections::BTreeSet<String> = changed
+            .into_iter()
+            .map(|c| {
+                if rel.is_empty() {
+                    c
+                } else {
+                    format!("{rel}/{c}")
+                }
+            })
+            .collect();
+        let before = a.findings.len();
+        a.findings.retain(|f| baseline::touches(f, &changed));
+        outside = before - a.findings.len();
+    }
+    if !scope.paths.is_empty() {
+        let root = std::fs::canonicalize(&p.root)?;
+        let mut wanted = Vec::new();
+        for path in &scope.paths {
+            let abs = std::fs::canonicalize(cwd.join(path))
+                .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+            let rel = abs
+                .strip_prefix(&root)
+                .map_err(|_| anyhow::anyhow!("{} is outside the project", path.display()))?;
+            wanted.push(scan::to_slash(rel));
+        }
+        let before = a.findings.len();
+        a.findings.retain(|f| {
+            wanted
+                .iter()
+                .any(|w| w.is_empty() || f.file == *w || f.file.starts_with(&format!("{w}/")))
+        });
+        outside += before - a.findings.len();
+    }
+    Ok(Scoped { p, a, outside })
+}
+
 fn main() {
     if let Err(e) = real_main() {
         eprintln!("snout: {e:#}");
@@ -286,99 +406,13 @@ fn real_main() -> Result<()> {
                 );
                 return Ok(());
             }
-            let base = match &diff {
-                Some(b) if b.is_empty() => Some(baseline::default_base(&cwd)?),
-                Some(b) => Some(b.clone()),
-                None => None,
+            let scope = Scope {
+                paths,
+                diff,
+                rule,
+                no_baseline,
             };
-            // Ask git for the changed files while the project loads.
-            let changed_job = base.clone().map(|b| {
-                let dir = cwd.clone();
-                std::thread::spawn(move || {
-                    baseline::verify_ref(&dir, &b)?;
-                    baseline::changed_files(&dir, &b)
-                })
-            });
-            let p = Project::load(&cwd, cli.config.as_deref())?;
-            if let Some(prefix) = &rule {
-                let known = p
-                    .config
-                    .rules
-                    .iter()
-                    .any(|r| r.id.starts_with(prefix.as_str()))
-                    || ["infer/", "glossary", "snout/"]
-                        .iter()
-                        .any(|k| k.starts_with(prefix.as_str()) || prefix.starts_with(k))
-                    || prefix.contains(".limits");
-                if !known {
-                    bail!("no rule id starts with `{prefix}`");
-                }
-            }
-            // In --diff mode, new element dependencies and new copies are judged against the
-            // base revision.
-            let wants_edges = !p.config.elements.is_empty()
-                && p.config.infer.new_element_edge != config::Severity::Off;
-            let wants_copies = p.config.infer.duplicate_code != config::Severity::Off;
-            let edge_base = match &base {
-                Some(b) if wants_edges || wants_copies => revision::load_base(&p, b)
-                    .ok()
-                    .map(|bp| baseline::of_revision(&bp.graph)),
-                _ => None,
-            };
-            let mut a = analyze_with(&p, !no_baseline, rule.as_deref(), edge_base)?;
-            // -C into a subfolder of the project: report only findings under it.
-            let mut outside = 0;
-            if let Ok(sub) = cwd.strip_prefix(std::fs::canonicalize(&p.root)?) {
-                let sub = scan::to_slash(sub);
-                if !sub.is_empty() {
-                    let before = a.findings.len();
-                    a.findings
-                        .retain(|f| f.file == sub || f.file.starts_with(&format!("{sub}/")));
-                    outside += before - a.findings.len();
-                }
-            }
-            if let Some(job) = changed_job {
-                let changed = job
-                    .join()
-                    .map_err(|_| anyhow::anyhow!("git thread panicked"))??;
-                // git reports paths relative to where it ran; make them relative to the project root.
-                let rel = cwd
-                    .strip_prefix(std::fs::canonicalize(&p.root)?)
-                    .map(scan::to_slash)
-                    .unwrap_or_default();
-                let changed: std::collections::BTreeSet<String> = changed
-                    .into_iter()
-                    .map(|c| {
-                        if rel.is_empty() {
-                            c
-                        } else {
-                            format!("{rel}/{c}")
-                        }
-                    })
-                    .collect();
-                let before = a.findings.len();
-                a.findings.retain(|f| baseline::touches(f, &changed));
-                outside = before - a.findings.len();
-            }
-            if !paths.is_empty() {
-                let root = std::fs::canonicalize(&p.root)?;
-                let mut wanted = Vec::new();
-                for path in &paths {
-                    let abs = std::fs::canonicalize(cwd.join(path))
-                        .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
-                    let rel = abs.strip_prefix(&root).map_err(|_| {
-                        anyhow::anyhow!("{} is outside the project", path.display())
-                    })?;
-                    wanted.push(scan::to_slash(rel));
-                }
-                let before = a.findings.len();
-                a.findings.retain(|f| {
-                    wanted.iter().any(|w| {
-                        w.is_empty() || f.file == *w || f.file.starts_with(&format!("{w}/"))
-                    })
-                });
-                outside += before - a.findings.len();
-            }
+            let Scoped { p, a, outside } = scoped(&cwd, cli.config.as_deref(), &scope)?;
             let sum = report::Summary {
                 files: p.graph.files.len(),
                 baselined: a.baselined,
