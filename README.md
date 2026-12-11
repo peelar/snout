@@ -73,7 +73,7 @@ More in [docs/usage.md](docs/usage.md) (setup, agents, CI) and [docs/configurati
 | Folder names and sizes | ✓ | names, with [check-file](https://github.com/dukeluo/eslint-plugin-check-file) | — | — |
 | Metrics: complexity, god modules, coupling | — | complexity | some | ✓ |
 | Proposes rules from your code | ✓ | — | — | — |
-| Agent integration | skill and hooks | — | — | MCP server |
+| Agent integration | `AGENTS.md`, skill, hooks for Claude Code and Codex | — | — | MCP server |
 | Maturity | experimental | mature | mature | young |
 
 On [`examples/messy`](examples/messy), the ESLint setup in [`eslint.config.mjs`](examples/messy/eslint.config.mjs) finds 4 of the 9 problems (5 once `slugify` is installed). If you only need declared import rules and already run ESLint or dependency-cruiser, stay with them.

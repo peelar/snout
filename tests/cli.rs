@@ -369,6 +369,104 @@ fn init_agent_installs_the_skill_and_hooks_once() {
     );
 }
 
+#[test]
+fn init_agent_writes_agents_md_and_codex_hooks() {
+    let repo = Repo::new(
+        "cli-init-agent-codex",
+        &[
+            ("AGENTS.md", "# Our repo\n\nUse pnpm.\n"),
+            (
+                ".codex/hooks.json",
+                r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "./notify.sh" }] }] } }"#,
+            ),
+        ],
+    );
+    let run = repo.snout(&["init", "--agent", "codex"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_golden("agents-block.md", &repo.read("AGENTS.md"));
+    let hooks: serde_json::Value = serde_json::from_str(&repo.read(".codex/hooks.json")).unwrap();
+    assert_eq!(
+        hooks["hooks"],
+        serde_json::json!({
+            "Stop": [
+                { "hooks": [{ "type": "command", "command": "./notify.sh" }] },
+                { "hooks": [{ "type": "command", "command": "snout hook codex-stop" }] }
+            ],
+            "PostToolUse": [{ "matcher": "apply_patch|Bash",
+                "hooks": [{ "type": "command", "command": "snout hook codex" }] }]
+        })
+    );
+    // Only Codex was asked for.
+    assert!(repo.exists(".agents/skills/snout/SKILL.md"));
+    assert!(!repo.exists(".claude"));
+
+    // A second run changes nothing; text added around the section stays.
+    let first = repo.read("AGENTS.md");
+    repo.write(
+        "AGENTS.md",
+        &format!("{first}\n## Testing\n\nRun vitest.\n"),
+    );
+    assert_eq!(repo.snout(&["init", "--agent"]).code, 0);
+    assert_eq!(
+        repo.read("AGENTS.md"),
+        format!("{first}\n## Testing\n\nRun vitest.\n")
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&repo.read(".codex/hooks.json")).unwrap(),
+        hooks
+    );
+    assert!(repo.exists(".claude/settings.json"));
+
+    let unknown = repo.snout(&["init", "--agent", "cursor"]);
+    assert_eq!(unknown.code, 2);
+    assert!(
+        unknown
+            .stderr
+            .contains("no hooks for `cursor` (supported: claude, codex); it still reads AGENTS.md"),
+        "{}",
+        unknown.stderr
+    );
+}
+
+#[test]
+fn codex_hooks_speak_like_the_claude_ones() {
+    let repo = Repo::copy_of("cli-hook-codex", MESSY);
+    repo.snout(&["sniff", "--update-baseline"]);
+    repo.commit_all("base");
+    repo.write(
+        "apps/studio/src/new.ts",
+        "import { player } from \"../../player/src/app\";\nexport const x = player;\n",
+    );
+    // What Codex sends after a shell command or an apply_patch: no file path.
+    let payload = serde_json::json!({
+        "cwd": repo.dir, "hook_event_name": "PostToolUse", "tool_name": "apply_patch",
+        "tool_input": { "command": "*** Begin Patch ..." }
+    })
+    .to_string();
+    let hit = repo.snout_stdin(&["hook", "codex"], &payload);
+    assert_eq!(hit.code, 2);
+    assert!(
+        hit.stderr
+            .contains("error apps-independent apps/studio/src/new.ts:1")
+    );
+    let stop = |active: bool| {
+        repo.snout_stdin(
+            &["hook", "codex-stop"],
+            &serde_json::json!({ "cwd": repo.dir, "hook_event_name": "Stop", "stop_hook_active": active })
+                .to_string(),
+        )
+        .code
+    };
+    assert_eq!((stop(false), stop(true)), (2, 0));
+    let unknown = repo.snout_stdin(&["hook", "cursor"], "{}");
+    assert_eq!(unknown.code, 2);
+    assert!(
+        unknown
+            .stderr
+            .contains("unknown hook `cursor` (supported: claude, claude-stop, codex, codex-stop)")
+    );
+}
+
 fn edit_payload(repo: &Repo, file: &str) -> String {
     serde_json::json!({
         "cwd": repo.dir,

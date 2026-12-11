@@ -87,15 +87,17 @@ enum Cmd {
         force: bool,
         #[arg(long)]
         json: bool,
-        /// Set up coding agents: the snout skill (.claude/skills, .agents/skills) and Claude Code hooks.
+        /// Set up coding agents: a section in AGENTS.md, the snout skill, and hooks for Claude
+        /// Code and Codex. Name agents to install only their hooks (`--agent claude,codex`).
         /// Alone, it does only that.
-        #[arg(long)]
-        agent: bool,
+        #[arg(long, num_args = 0.., value_delimiter = ',', value_name = "AGENTS")]
+        agent: Option<Vec<String>>,
     },
     /// Hook entry points for coding agents (reads the hook payload on stdin).
     #[command(hide = true)]
     Hook {
-        /// Agent: `claude` or `claude-stop`.
+        /// `<agent>` (after an edit or shell command) or `<agent>-stop` (end of a turn);
+        /// agents: claude, codex.
         agent: String,
     },
 }
@@ -418,8 +420,11 @@ fn real_main() -> Result<()> {
             json,
             agent,
         } => {
-            if agent && !write && !json {
-                for line in install::install(&cwd)? {
+            if let Some(agents) = &agent
+                && !write
+                && !json
+            {
+                for line in install::install(&cwd, agents)? {
                     println!("{line}");
                 }
                 return Ok(());
@@ -447,8 +452,8 @@ fn real_main() -> Result<()> {
                     path.display()
                 );
             }
-            if agent {
-                for line in install::install(&p.root)? {
+            if let Some(agents) = &agent {
+                for line in install::install(&p.root, agents)? {
                     eprintln!("{line}");
                 }
             }

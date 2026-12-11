@@ -4,7 +4,7 @@
 
 ```sh
 snout init                      # propose rules from the code as it is, with the numbers behind each
-snout init --write --agent      # write snout.jsonc; add the agent skill and Claude Code hooks
+snout init --write --agent      # write snout.jsonc; set up coding agents
 snout sniff --update-baseline   # accept what's already there
 snout sniff --diff              # from now on: only what this branch changed
 ```
@@ -20,7 +20,13 @@ import { SKIP_SECONDS } from "@/modules/playback/player";
 
 ## Coding agents
 
-`snout init --agent` installs a skill (`.claude/skills/snout`, `.agents/skills/snout`) and two Claude Code hooks. After each edit or shell command, errors in the changed files go back to the agent. At the end of its turn, it gets everything else.
+`snout init --agent` sets up three things:
+
+- A section in `AGENTS.md`, which Codex, Cursor, Copilot and most other agents read: when to run snout and what a finding demands.
+- A skill (`.agents/skills/snout`, `.claude/skills/snout`) for recording conventions as rules and explaining findings.
+- Hooks for Claude Code (`.claude/settings.json`) and Codex (`.codex/hooks.json`). After each edit or shell command, errors in the changed files go back to the agent. At the end of its turn, it gets everything else. Codex runs project hooks only after you review them with `/hooks`.
+
+`--agent claude` or `--agent codex` installs the hooks of that agent only.
 
 ## CI
 
@@ -44,4 +50,4 @@ snout sniff --diff origin/main   # exit 1 on errors; add --max-warnings 0 to fai
 |---|---|
 | `sniff [paths]` | Run all rules. `--diff [base]`, `--format pretty\|agent\|json\|github\|sarif`, `--rule <prefix>`, `--no-baseline`, `--max-warnings N`, `--update-baseline`. Exits 1 on errors. |
 | `explain <id\|file>` | A finding with a Mermaid diagram of the smallest part of the graph that shows it. |
-| `init` | Propose rules; `--write`, `--json`, `--agent`. |
+| `init` | Propose rules; `--write`, `--json`, `--agent [claude,codex]`. |

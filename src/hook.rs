@@ -15,8 +15,15 @@ use crate::project::Project;
 use crate::{analyze, analyze_with, baseline, report, revision, scan};
 
 pub fn run(name: &str, cwd: &Path, t0: Instant) -> Result<()> {
-    if name != "claude" && name != "claude-stop" {
-        bail!("unknown hook `{name}` (supported: claude, claude-stop)");
+    // Claude Code and Codex send the same payload and read the same reply.
+    let agent = name.strip_suffix("-stop").unwrap_or(name);
+    if !crate::install::HOOK_AGENTS.contains(&agent) {
+        bail!(
+            "unknown hook `{name}` (supported: {})",
+            crate::install::HOOK_AGENTS
+                .map(|a| format!("{a}, {a}-stop"))
+                .join(", ")
+        );
     }
     let mut input = String::new();
     std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
