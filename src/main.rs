@@ -4,6 +4,7 @@ mod config;
 mod elements;
 mod explain;
 mod finding;
+mod fix;
 mod graph;
 mod hook;
 mod infer;
@@ -70,6 +71,33 @@ enum Cmd {
         /// Also fail when there are more than N warnings.
         #[arg(long)]
         max_warnings: Option<usize>,
+    },
+    /// Hand each finding to a coding agent, then check that it is gone. Exits 1 when errors remain.
+    Fix {
+        /// Only fix findings in these files or folders.
+        paths: Vec<PathBuf>,
+        /// Only fix findings in files changed against BASE (default: the main branch).
+        #[arg(long, num_args = 0..=1, default_missing_value = "")]
+        diff: Option<String>,
+        /// Only fix findings of rules whose id starts with this prefix.
+        #[arg(long)]
+        rule: Option<String>,
+        /// Ignore the baseline and fix everything.
+        #[arg(long)]
+        no_baseline: bool,
+        /// `claude` or `codex` (default: the first one installed).
+        #[arg(long, conflicts_with = "agent_command")]
+        agent: Option<String>,
+        /// Any other agent: a shell command that reads the prompt on stdin, edits the files
+        /// and prints its reply.
+        #[arg(long, value_name = "COMMAND")]
+        agent_command: Option<String>,
+        /// Fix at most N findings; each one is a separate agent run.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        /// Print the prompt for each finding instead of running the agent.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Show the smallest piece of graph that proves a finding.
     Explain {
@@ -446,6 +474,33 @@ fn real_main() -> Result<()> {
                 || max_warnings.is_some_and(|m| warnings > m)
             {
                 std::process::exit(1);
+            }
+        }
+        Cmd::Fix {
+            paths,
+            diff,
+            rule,
+            no_baseline,
+            agent,
+            agent_command,
+            limit,
+            dry_run,
+        } => {
+            let scope = Scope {
+                paths,
+                diff,
+                rule,
+                no_baseline,
+            };
+            let opts = fix::Options {
+                agent,
+                agent_command,
+                limit,
+                dry_run,
+            };
+            let code = fix::run(&cwd, cli.config.as_deref(), &scope, &opts)?;
+            if code != 0 {
+                std::process::exit(code);
             }
         }
         Cmd::Init {

@@ -57,7 +57,9 @@ snout catches that as it happens. Problems that already exist go into a baseline
 
 You write the first eight in `snout.jsonc`, and `snout init` proposes them from your code. The `infer/` ones need no config. Errors fail the run. Warnings don't, but they should be fixed or explained.
 
-More in [docs/usage.md](docs/usage.md) (setup, agents, CI) and [docs/configuration.md](docs/configuration.md).
+`snout fix` hands each finding to Claude Code or Codex and checks that it is gone afterwards.
+
+More in [docs/usage.md](docs/usage.md) (setup, agents, fixing, CI) and [docs/configuration.md](docs/configuration.md).
 
 ## Compared to other tools
 

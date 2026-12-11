@@ -1,0 +1,37 @@
+1 finding to fix; the prompts follow.
+
+✖ apps-apart  apps/a/main.ts:1  SN-209078
+  imports `apps/b/b.ts` (forbidden target `app`)
+
+snout, this repository's architecture linter, reported the finding below. Fix its cause in the code.
+
+**`apps-apart`** in `apps/a/main.ts`:1
+
+imports `apps/b/b.ts` (forbidden target `app`)
+
+```mermaid
+flowchart LR
+  subgraph g0["app:a"]
+    nc4c77b["a/main.ts"]
+  end
+  subgraph g1["app:b"]
+    n5b7dc0["b/b.ts"]
+  end
+  nc4c77b -.->|"✖ forbidden target 'app'"| n5b7dc0
+  classDef bad stroke:#d33,stroke-width:2px,color:#d33
+  class nc4c77b bad
+  linkStyle 0 stroke:#d33,stroke-width:2px
+```
+
+- **Evidence:** this is the only file outside `app:b` that imports it
+- **Fix:** Move the shared code into packages/.
+
+The job:
+- Change code only. `snout.jsonc`, `.snout/` and `snout-ignore` comments stay as they are.
+- Keep behavior the same and touch only what the fix needs.
+- If the finding describes something intended, change nothing and reply with the reason.
+
+Check with `snout sniff --format agent apps/a/main.ts`. Done when SN-209078 is gone and every finding it lists is one of these: (none).
+
+Reply with one sentence: what you changed, or why you changed nothing.
+

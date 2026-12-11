@@ -28,6 +28,18 @@ import { SKIP_SECONDS } from "@/modules/playback/player";
 
 `--agent claude` or `--agent codex` installs the hooks of that agent only.
 
+## Fixing findings
+
+```sh
+snout fix --diff             # hand each finding of this branch to a coding agent
+snout fix --agent codex      # claude (the default when installed) or codex
+snout fix --dry-run          # print the prompts and change nothing
+```
+
+`fix` starts one agent run per finding, errors first, and re-checks after each. A finding counts as fixed when it is gone and the code changed: a new `snout-ignore` is reported as suppressed, and an agent that edits `snout.jsonc` or the baseline has its edit undone. Review the changes like any other diff; nothing is committed.
+
+For any other agent, pass a command that reads the prompt on stdin, edits the files and prints its reply: `--agent-command "my-agent --print"`.
+
 ## CI
 
 ```sh
@@ -49,5 +61,6 @@ snout sniff --diff origin/main   # exit 1 on errors; add --max-warnings 0 to fai
 | Command | Does |
 |---|---|
 | `sniff [paths]` | Run all rules. `--diff [base]`, `--format pretty\|agent\|json\|github\|sarif`, `--rule <prefix>`, `--no-baseline`, `--max-warnings N`, `--update-baseline`. Exits 1 on errors. |
+| `fix [paths]` | Have a coding agent fix each finding, then verify. `--diff [base]`, `--rule <prefix>`, `--no-baseline`, `--agent claude\|codex`, `--agent-command <cmd>`, `--limit N` (default 10), `--dry-run`. Exits 1 when errors remain. |
 | `explain <id\|file>` | A finding with a Mermaid diagram of the smallest part of the graph that shows it. |
 | `init` | Propose rules; `--write`, `--json`, `--agent [claude,codex]`. |
