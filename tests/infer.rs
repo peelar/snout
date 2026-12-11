@@ -29,7 +29,7 @@ fn undeclared_dependency() {
             ),
             (
                 "packages/a/src/index.ts",
-                "import { z } from \"zod\";\nimport React from \"react\";\nimport fs from \"node:fs\";\nimport path from \"path\";\nimport type { Dayjs } from \"dayjs\";\nimport slugify from \"slugify\";\nimport pick from \"lodash/pick\";\nimport { b } from \"@acme/b\";\nexport const all = [z, React, fs, path, slugify, pick, b];\nexport type D = Dayjs;\n",
+                "import { z } from \"zod\";\nimport React from \"react\";\nimport fs from \"node:fs\";\nimport path from \"path\";\nimport type { Dayjs } from \"dayjs\";\nimport slugify from \"slugify\";\nimport pick from \"lodash/pick\";\nimport { b } from \"@acme/b\";\nimport { page } from \"$app/state\";\nimport register from \"virtual:pwa-register\";\nimport { t } from \"#i18n\";\nimport icon from \"~icons/mdi/home\";\nexport const more = [page, register, t, icon];\nexport const all = [z, React, fs, path, slugify, pick, b];\nexport type D = Dayjs;\n",
             ),
             (
                 "packages/b/package.json",

@@ -252,6 +252,23 @@ fn explicitly_allowed(cfg: &Config, g: &Graph, i: usize, t: usize) -> bool {
 }
 
 /// Imports of packages that the importer's package.json does not declare.
+/// Whether `name` can be a package on npm. Bundler and framework specifiers
+/// (`virtual:pwa-register`, `$app`, `#imports`, `~icons`) cannot, and are not dependencies.
+fn is_npm_name(name: &str) -> bool {
+    let ok = |part: &str| {
+        part.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-')
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-._~".contains(c))
+    };
+    match name.strip_prefix('@') {
+        Some(scoped) => scoped
+            .split_once('/')
+            .is_some_and(|(scope, pkg)| ok(scope) && ok(pkg)),
+        None => ok(name),
+    }
+}
+
 fn undeclared(g: &Graph, sev: Severity) -> Vec<Finding> {
     use crate::graph::Target;
     let root_pkg = g.packages.iter().position(|p| p.dir.is_empty());
@@ -276,11 +293,7 @@ fn undeclared(g: &Graph, sev: Severity) -> Vec<Finding> {
                 }
                 _ => continue,
             },
-            Target::External(n)
-                if !n.starts_with("node:") && (!n.starts_with('@') || n.contains('/')) =>
-            {
-                n.clone()
-            }
+            Target::External(n) if is_npm_name(n) => n.clone(),
             _ => continue,
         };
         if name == pkg.name
