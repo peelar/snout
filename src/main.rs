@@ -277,6 +277,7 @@ fn stop_hook(v: &serde_json::Value, cwd: &std::path::Path, t0: Instant) -> Resul
         suppressed: 0,
         filtered_out: 0,
         ms: t0.elapsed().as_millis(),
+        repo_prefix: String::new(),
     };
     eprint!(
         "snout: before you finish, fix these or say why each is fine (errors must be fixed or carry an `snout-ignore <rule>: <reason>`):\n\n{}",
@@ -316,6 +317,7 @@ fn shell_hook(v: &serde_json::Value, cwd: &std::path::Path, t0: Instant) -> Resu
         suppressed: 0,
         filtered_out: 0,
         ms: t0.elapsed().as_millis(),
+        repo_prefix: String::new(),
     };
     eprint!(
         "snout found architecture issues in your uncommitted changes:\n\n{}",
@@ -467,6 +469,12 @@ fn real_main() -> Result<()> {
                 suppressed: a.suppressed,
                 filtered_out: outside,
                 ms: t0.elapsed().as_millis(),
+                repo_prefix: match format {
+                    report::Format::Github | report::Format::Sarif => {
+                        baseline::repo_prefix(&p.root)
+                    }
+                    _ => String::new(),
+                },
             };
             let limit = limit.or(if format == report::Format::Agent {
                 Some(30)
@@ -587,6 +595,7 @@ fn real_main() -> Result<()> {
                 suppressed: 0,
                 filtered_out: 0,
                 ms: t0.elapsed().as_millis(),
+                repo_prefix: String::new(),
             };
             eprint!(
                 "snout found architecture issues in {rel}:\n\n{}",

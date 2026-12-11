@@ -58,6 +58,57 @@ fn agent_and_pretty_output() {
 }
 
 #[test]
+fn github_and_sarif_output_for_ci() {
+    let repo = Repo::copy_of("cli-messy-ci", MESSY);
+    repo.commit_all("base");
+    let github = repo.snout(&["sniff", "--format", "github"]);
+    assert_eq!(github.code, 1);
+    assert_golden("messy.github.txt", &github.stdout);
+    let sarif = repo.snout(&["sniff", "--format", "sarif"]);
+    assert_eq!(sarif.code, 1);
+    assert_golden("messy.sarif.json", &(sarif.stdout.clone() + "\n"));
+    let v = sarif.json();
+    assert_eq!(v["runs"][0]["results"].as_array().unwrap().len(), 9);
+}
+
+#[test]
+fn ci_formats_report_paths_from_the_repository_root() {
+    let repo = Repo::new(
+        "cli-ci-prefix",
+        &[
+            ("README.md", "a repo with the project in a subfolder\n"),
+            ("web/package.json", r#"{ "name": "web" }"#),
+            (
+                "web/snout.jsonc",
+                r#"{ "rules": [{ "id": "folders", "kind": "folders", "in": "**", "bannedNames": ["utils"] }] }"#,
+            ),
+            (
+                "web/src/utils/a,b.ts",
+                "import x from \"left-pad\";\nexport const a = x;\n",
+            ),
+        ],
+    );
+    repo.commit_all("base");
+    let run = repo.snout(&["-C", "web", "sniff", "--format", "github"]);
+    assert_eq!(
+        run.stdout,
+        "::error file=web/src/utils,title=folders::folder name `utils` says nothing about what it holds%0AFix: Move each file next to the code that uses it, or name the folder after its domain.\n\
+         ::error file=web/src/utils/a%2Cb.ts,line=1,col=15,title=infer/undeclared-dependency::imports `left-pad`, which `package.json` does not declare%0AWhy: An undeclared dependency works only by accident (hoisting or workspace links) and breaks when installs change.%0AFix: Add `left-pad` to `package.json`, or import what you need from a declared dependency.\n\
+         snout: 2 errors, 0 warnings · 1 file\n"
+    );
+    let sarif = repo
+        .snout(&["-C", "web", "sniff", "--format", "sarif"])
+        .json();
+    assert_eq!(
+        sarif["runs"][0]["results"][1]["locations"][0]["physicalLocation"],
+        serde_json::json!({
+            "artifactLocation": { "uri": "web/src/utils/a,b.ts" },
+            "region": { "startLine": 1, "startColumn": 15 }
+        })
+    );
+}
+
+#[test]
 fn finding_json_is_a_stable_contract() {
     let repo = Repo::copy_of("cli-messy-json", MESSY);
     let v = repo

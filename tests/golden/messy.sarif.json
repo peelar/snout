@@ -1,0 +1,405 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "snout",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/peelar/snout",
+          "rules": [
+            {
+              "id": "no-cycles",
+              "properties": {
+                "kind": "cycles"
+              }
+            },
+            {
+              "id": "infer/new-element-edge",
+              "properties": {
+                "kind": "cycles"
+              },
+              "shortDescription": {
+                "text": "Modules that depend on each other can no longer be understood, tested or moved separately."
+              }
+            },
+            {
+              "id": "no-junk-drawers",
+              "properties": {
+                "kind": "folders"
+              },
+              "shortDescription": {
+                "text": "Folders named after what files are collect unrelated code."
+              }
+            },
+            {
+              "id": "errors-entrypoint",
+              "properties": {
+                "kind": "entrypoint"
+              },
+              "shortDescription": {
+                "text": "@acme/errors is used only through its public entry."
+              }
+            },
+            {
+              "id": "infer/undeclared-dependency",
+              "properties": {
+                "kind": "infer"
+              },
+              "shortDescription": {
+                "text": "An undeclared dependency works only by accident (hoisting or workspace links) and breaks when installs change."
+              }
+            },
+            {
+              "id": "apps-independent",
+              "properties": {
+                "kind": "imports"
+              },
+              "shortDescription": {
+                "text": "Apps deploy separately; sharing code goes through a package."
+              }
+            },
+            {
+              "id": "packages-never-import-apps",
+              "properties": {
+                "kind": "imports"
+              },
+              "shortDescription": {
+                "text": "Dependencies point from apps to packages, never back."
+              }
+            },
+            {
+              "id": "infer/duplicate-code",
+              "properties": {
+                "kind": "infer"
+              },
+              "shortDescription": {
+                "text": "Agents often re-implement a helper that already exists instead of importing it."
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "no-cycles",
+          "level": "error",
+          "message": {
+            "text": "import cycle: episodes/episode-format.ts → episodes/episode-labels.ts → episodes/episode-format.ts"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/episode-format.ts"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 33
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "a1e472006d6438de"
+          },
+          "properties": {
+            "id": "SN-a1e472"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/episode-format.ts"
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/episode-labels.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "infer/new-element-edge",
+          "level": "error",
+          "message": {
+            "text": "new dependency `module:player/episodes` → `module:player/playback` closes a cycle: module:player/episodes → module:player/playback → module:player/queue → module:player/episodes\nFix: Move what `module:player/episodes` needs from `module:player/playback` (or the reverse) into a module both can import, or invert the dependency."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/episode.ts"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 30
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "0161125c858fae4d"
+          },
+          "properties": {
+            "id": "SN-016112"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/playback/player.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "no-junk-drawers",
+          "level": "error",
+          "message": {
+            "text": "folder name `helpers` says nothing about what it holds\nFix: Move each file next to the code that uses it, or name the folder after its domain."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/helpers"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "f5d035977c4209bd"
+          },
+          "properties": {
+            "id": "SN-f5d035"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/helpers/slug.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "errors-entrypoint",
+          "level": "error",
+          "message": {
+            "text": "imports `packages/errors/src/base-error.ts` past the entry of `packages/errors/**`\nFix: Import from `@acme/errors`, and export what you need from its index."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/helpers/slug.ts"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 27
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "662c32e3e64b1a8f"
+          },
+          "properties": {
+            "id": "SN-662c32"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "packages/errors/src/base-error.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "infer/undeclared-dependency",
+          "level": "error",
+          "message": {
+            "text": "imports `slugify`, which `apps/player/package.json` does not declare\nFix: Add `slugify` to `apps/player/package.json`, or import what you need from a declared dependency."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/helpers/slug.ts"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 21
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "adb06f59f347361a"
+          },
+          "properties": {
+            "id": "SN-adb06f"
+          }
+        },
+        {
+          "ruleId": "apps-independent",
+          "level": "error",
+          "message": {
+            "text": "imports `apps/studio/src/uploads/validate.ts` (forbidden target `app`)\nFix: Move the shared code into a package under packages/ and import it from there."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/playback/episode-length.ts"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 37
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "711e44e184c1dd5c"
+          },
+          "properties": {
+            "id": "SN-711e44"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/studio/src/uploads/validate.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "packages-never-import-apps",
+          "level": "error",
+          "message": {
+            "text": "imports `apps/player/src/modules/playback/player.ts` (forbidden target `app`)\nFix: Pass what the package needs in as an argument, or move the code into the package."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "packages/audio/src/skip.ts"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 30
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "926c7fdc821c515e"
+          },
+          "properties": {
+            "id": "SN-926c7f"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/playback/player.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "infer/duplicate-code",
+          "level": "warning",
+          "message": {
+            "text": "`normalizeQuery` is a near copy of the one in `apps/player/src/modules/search/search.ts`\nFix: Import and reuse `normalizeQuery` from `apps/player/src/modules/search/search.ts:3`, or extract a shared version."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/episodes/helpers/slug.ts"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "10a9817c0065a22b"
+          },
+          "properties": {
+            "id": "SN-10a981"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/search/search.ts"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "infer/new-element-edge",
+          "level": "warning",
+          "message": {
+            "text": "new dependency `module:player/search` → `module:player/analytics` (via `apps/player/src/modules/analytics/track.ts`)\nFix: Check that the dependency is wanted. If not, depend on a shared element instead. If it is, allow it in an `imports` rule, or add `// snout-ignore infer/new-element-edge: <reason>` on the import."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/search/search.ts"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 23
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "snout/v1": "71a20bcd0efd738a"
+          },
+          "properties": {
+            "id": "SN-71a20b"
+          },
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/search/search.ts"
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/player/src/modules/analytics/track.ts"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+

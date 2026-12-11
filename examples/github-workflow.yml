@@ -10,4 +10,4 @@ jobs:
           fetch-depth: 0
       - run: curl -fsSL https://github.com/peelar/snout/releases/latest/download/snout-installer.sh | sh
       - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: snout sniff --diff origin/${{ github.base_ref }}
+      - run: snout sniff --diff origin/${{ github.base_ref }} --format github

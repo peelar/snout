@@ -106,6 +106,13 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Where `root` sits inside its git repository: `apps/web/`, or empty at the top or outside git.
+pub fn repo_prefix(root: &Path) -> String {
+    git(root, &["rev-parse", "--show-prefix"])
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
 pub fn verify_ref(root: &Path, r: &str) -> Result<()> {
     git(
         root,

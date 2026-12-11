@@ -28,12 +28,20 @@ import { SKIP_SECONDS } from "@/modules/playback/player";
 snout sniff --diff origin/main   # exit 1 on errors; add --max-warnings 0 to fail on warnings too
 ```
 
-See [`examples/github-workflow.yml`](../examples/github-workflow.yml).
+`--format github` puts each finding on the pull request diff as an annotation; [`examples/github-workflow.yml`](../examples/github-workflow.yml) uses it. `--format sarif` writes SARIF 2.1.0 for GitHub code scanning and other viewers:
+
+```yaml
+- run: snout sniff --format sarif > snout.sarif
+  continue-on-error: true
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: snout.sarif
+```
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `sniff [paths]` | Run all rules. `--diff [base]`, `--format pretty\|agent\|json`, `--rule <prefix>`, `--no-baseline`, `--max-warnings N`, `--update-baseline`. Exits 1 on errors. |
+| `sniff [paths]` | Run all rules. `--diff [base]`, `--format pretty\|agent\|json\|github\|sarif`, `--rule <prefix>`, `--no-baseline`, `--max-warnings N`, `--update-baseline`. Exits 1 on errors. |
 | `explain <id\|file>` | A finding with a Mermaid diagram of the smallest part of the graph that shows it. |
 | `init` | Propose rules; `--write`, `--json`, `--agent`. |
