@@ -41,6 +41,19 @@ fn singular(s: &str) -> String {
     }
 }
 
+/// A capture name may hold only letters, digits and `_` (`feature-flag` → `feature_flag`).
+fn capture(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+/// Folders that are routing syntax (`(group)`, `[param]`, `@slot`), not a unit of the codebase.
+fn is_route_syntax(dir: &str) -> bool {
+    dir.split('/')
+        .any(|seg| seg.starts_with(['(', '[', '@', '+', '_']))
+}
+
 fn rule(id: &str, kind: RuleKind, why: &str, fix: Option<&str>) -> Rule {
     Rule {
         id: id.into(),
@@ -103,7 +116,7 @@ pub fn infer(p: &mut Project) -> Result<InitResult> {
                 }
             }
             for (dir, ch) in children {
-                if ch.len() >= 3 && dir.split('/').count() <= 2 {
+                if ch.len() >= 3 && dir.split('/').count() <= 2 && !is_route_syntax(&dir) {
                     unit_dirs
                         .entry((group.clone(), dir.clone()))
                         .or_default()
@@ -139,7 +152,11 @@ pub fn infer(p: &mut Project) -> Result<InitResult> {
                 let gname = singular(group);
                 elements.insert(
                     name.clone(),
-                    Element::Path(format!("{group}/{{{gname}}}/{dir}/{{{name}}}/**")),
+                    Element::Path(format!(
+                        "{group}/{{{}}}/{dir}/{{{}}}/**",
+                        capture(&gname),
+                        capture(&name)
+                    )),
                 );
                 unit_elements.push((name, group.clone(), dir.clone()));
             }
@@ -165,6 +182,7 @@ pub fn infer(p: &mut Project) -> Result<InitResult> {
                     && file_name(d) != "lib"
                     && file_name(d) != "app"
                     && file_name(d) != "pages"
+                    && !is_route_syntax(d)
             })
             .map(|(d, ch)| (d, ch.len()))
             .collect();
@@ -187,7 +205,10 @@ pub fn infer(p: &mut Project) -> Result<InitResult> {
                 singular(file_name(&dir))
             };
             if !elements.contains_key(&name) {
-                elements.insert(name.clone(), Element::Path(format!("{dir}/{{{name}}}/**")));
+                elements.insert(
+                    name.clone(),
+                    Element::Path(format!("{dir}/{{{}}}/**", capture(&name))),
+                );
                 unit_elements.push((name, String::new(), dir));
             }
         }
@@ -196,7 +217,7 @@ pub fn infer(p: &mut Project) -> Result<InitResult> {
         let gname = singular(group);
         elements
             .entry(gname.clone())
-            .or_insert_with(|| Element::Path(format!("{group}/{{{gname}}}/**")));
+            .or_insert_with(|| Element::Path(format!("{group}/{{{}}}/**", capture(&gname))));
     }
     g.set_elements(Elements::compile(&elements)?);
 

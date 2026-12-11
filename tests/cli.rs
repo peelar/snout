@@ -254,6 +254,38 @@ fn init_proposes_rules_that_already_hold() {
 }
 
 #[test]
+fn init_copes_with_route_folders_and_hyphenated_names() {
+    let repo = Repo::new(
+        "cli-init-folders",
+        &[("package.json", r#"{ "name": "app" }"#)],
+    );
+    for unit in ["albums", "people", "places", "[[id]]"] {
+        for file in ["+page.ts", "load.ts", "form.ts"] {
+            repo.write(
+                &format!("src/routes/(user)/{unit}/{file}"),
+                "export const a = 1;\n",
+            );
+        }
+    }
+    for unit in ["billing", "search", "upload"] {
+        for file in ["flag.ts", "rollout.ts"] {
+            repo.write(
+                &format!("src/feature-flags/{unit}/{file}"),
+                "export const a = 1;\n",
+            );
+        }
+    }
+    let run = repo.snout(&["init", "--json"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        serde_json::to_string(&run.json()["elements"]).unwrap(),
+        r#"{"feature-flag":"src/feature-flags/{feature_flag}/**"}"#
+    );
+    assert_eq!(repo.snout(&["init", "--write"]).code, 0);
+    assert_eq!(repo.snout(&["sniff"]).code, 0);
+}
+
+#[test]
 fn init_agent_installs_the_skill_and_hooks_once() {
     let repo = Repo::new(
         "cli-init-agent",
